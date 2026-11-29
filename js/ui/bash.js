@@ -15,6 +15,7 @@ import { getPreset, BASH_SOUNDS } from '../audio/presets.js';
 import { getKit } from '../audio/kits.js';
 
 const HOLD_MS = 3000;
+const EXIT_CONFIRM_MS = 12000;
 const RING_CIRCUMFERENCE = 119.4;   // 2πr with r = 19, matching the SVG
 
 export class BashMode {
@@ -25,6 +26,7 @@ export class BashMode {
     this.ring = document.getElementById('bash-ring');
     this.exitEl = document.getElementById('bash-exit');
     this.toastEl = document.getElementById('bash-toast');
+    this.statusEl = document.getElementById('bash-status');
     this.active = false;
     this.tiles = [];
     this._tileNotes = [];
@@ -47,6 +49,20 @@ export class BashMode {
       },
       onComplete: () => this.app.exitBash(),
     });
+    this.exitEl.addEventListener('click', (event) => {
+      // Assistive technologies may activate the button without a key or pointer hold.
+      if (!this.active || event.detail !== 0) return;
+      const now = performance.now();
+      const elapsed = now - this._exitRequestedAt;
+      if (elapsed >= HOLD_MS && elapsed < EXIT_CONFIRM_MS) {
+        this.app.exitBash();
+        return;
+      }
+      if (elapsed >= EXIT_CONFIRM_MS) this._exitRequestedAt = now;
+      const instruction = 'Activate again after three seconds to exit Bash.';
+      this.statusEl.textContent = instruction;
+      this.showToast(instruction, EXIT_CONFIRM_MS - (now - this._exitRequestedAt));
+    });
 
     this._orientationHandler = () => { if (this.active) this.buildTiles(); };
     window.addEventListener('resize', this._orientationHandler);
@@ -56,9 +72,12 @@ export class BashMode {
 
   enter() {
     this.active = true;
+    this._exitRequestedAt = -Infinity;
     this.root.hidden = false;
     document.body.dataset.mode = 'bash';
     this.buildTiles();
+    this.app.synth.macros = { ...settings.macros };
+    this.app.synth.setArp({ on: false, hold: false });
     this.applySound();
     this.applyGroove();
     this.app.engine.setCeiling(settings.bash.maxVolume);
@@ -67,6 +86,10 @@ export class BashMode {
 
   exit() {
     this.active = false;
+    clearTimeout(this._toastTimer);
+    this.toastEl.textContent = '';
+    this.toastEl.hidden = true;
+    this.statusEl.textContent = '';
     this.root.hidden = true;
     document.body.dataset.mode = 'play';
     for (const t of this._releaseTimers.values()) clearTimeout(t);
@@ -78,7 +101,10 @@ export class BashMode {
     this.toastEl.textContent = text;
     this.toastEl.hidden = false;
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => { this.toastEl.hidden = true; }, ms);
+    this._toastTimer = setTimeout(() => {
+      this.toastEl.hidden = true;
+      this.statusEl.textContent = '';
+    }, ms);
   }
 
   /* ---- sound ------------------------------------------------------------ */
@@ -107,12 +133,13 @@ export class BashMode {
       this.app.clock.start();
     } else {
       this.app.groove.stop();
-      if (!settings.arp.on) this.app.clock.stop();
+      this.app.clock.stop();
     }
   }
 
   /** Restore what Bash mode changed, so Play mode is untouched. */
   restore() {
+    this.app.engine.setCeiling();
     if (this.app.engine.highShelf) this.app.engine.highShelf.gain.value = 1.5;
     this.app.groove.stop();
   }
@@ -130,6 +157,7 @@ export class BashMode {
     const scale = SCALES[settings.bash.scaleName] || SCALES.majorPentatonic;
     const steps = scale.steps;
 
+    const restoreFocus = document.activeElement === this.exitEl;
     this.tilesEl.textContent = '';
     this.tiles = [];
     this._tileNotes = [];
@@ -155,6 +183,7 @@ export class BashMode {
 
     // Slot the exit control into the first row's last cell.
     this.tilesEl.insertBefore(this.exitEl, this.tiles[columns - 1] || null);
+    if (restoreFocus) this.exitEl.focus({ preventScroll: true });
   }
 
   flashTile(index, velocity = 0.9) {

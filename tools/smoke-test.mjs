@@ -116,6 +116,37 @@ await check('dismisses first-run sheet', async () => {
   await page.waitForTimeout(400);
 });
 
+await check('Space activates the focused sound button without starting Beat', async () => {
+  const beat = page.locator('#tog-groove');
+  const before = await beat.getAttribute('aria-pressed');
+  await page.locator('#patch-chip').press('Space');
+  try {
+    eq(await beat.getAttribute('aria-pressed'), before, 'Beat changed');
+    await page.getByRole('dialog', { name: 'Sounds' }).waitFor({ timeout: 1000 });
+  } finally {
+    await page.keyboard.press('Escape');
+    if (await beat.getAttribute('aria-pressed') !== before) await beat.click();
+  }
+});
+
+await check('the Keyboard sheet manages focus and exposes its selected tab', async () => {
+  await page.locator('#conn-chip').click();
+  try {
+    const dialog = page.getByRole('dialog', { name: 'Keyboard' });
+    const focusedInside = () => page.evaluate(() => !!document.activeElement.closest('[role="dialog"]'));
+    assert(await focusedInside(), 'opening a sheet left focus outside it');
+    await page.keyboard.press('Shift+Tab');
+    assert(await focusedInside(), 'Shift+Tab escaped the sheet');
+    const connect = dialog.getByRole('tab', { name: 'Connect' });
+    eq(await connect.getAttribute('aria-selected'), 'true', 'initial tab');
+    await connect.press('ArrowRight');
+    eq(await dialog.getByRole('tab', { name: 'Mapping' }).getAttribute('aria-selected'), 'true', 'selected tab');
+  } finally {
+    await page.keyboard.press('Escape');
+  }
+  eq(await page.evaluate(() => document.activeElement.id), 'conn-chip', 'focus after closing');
+});
+
 await check('renders keys and pads', async () => {
   const counts = await page.evaluate(() => ({
     whites: document.querySelectorAll('.key--w').length,
@@ -869,6 +900,98 @@ await check('bash mode needs a long hold to exit', async () => {
     await page.evaluate(() => window.synthia.mode === 'play'),
     'a 3.4s hold did not exit bash mode',
   );
+});
+
+await check('Bash can be left with a sustained keyboard press', async () => {
+  const viewport = page.viewportSize();
+  await page.click('#bash-btn');
+  try {
+    eq(await page.evaluate(() => document.activeElement.id), 'bash-exit', 'Bash focus on entry');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => document.querySelectorAll('#bash-tiles .tile').length === 20);
+    eq(await page.evaluate(() => document.activeElement.id), 'bash-exit', 'Bash focus after rotation');
+    await page.keyboard.press('Space');
+    eq(await page.evaluate(() => window.synthia.mode), 'bash', 'a tap exited Bash');
+    await page.keyboard.down('Enter');
+    await page.waitForFunction(() => window.synthia.mode === 'play', null, { timeout: 4000 });
+    eq(await page.evaluate(() => document.activeElement.id), 'bash-btn', 'Play focus after Bash');
+    await page.keyboard.down('Enter');
+    eq(await page.evaluate(() => window.synthia.mode), 'play', 'a repeated key reopened Bash');
+  } finally {
+    await page.keyboard.up('Enter');
+    await page.evaluate(() => window.synthia.exitBash());
+    await page.setViewportSize(viewport);
+  }
+});
+
+await check('Bash provides guarded exit for click-only assistive technology', async () => {
+  await page.click('#bash-btn');
+  const activate = () => page.locator('#bash-exit').evaluate((button) => button.click());
+  try {
+    await activate();
+    assert(await page.locator('#bash-toast').textContent() === 'Activate again after three seconds to exit Bash.',
+      'no confirmation instruction after assistive activation');
+    await activate();
+    eq(await page.evaluate(() => window.synthia.mode), 'bash', 'an immediate second activation exited Bash');
+    await page.waitForTimeout(3100);
+    await activate();
+    eq(await page.evaluate(() => window.synthia.mode), 'play', 'a guarded second activation did not exit Bash');
+  } finally {
+    await page.evaluate(() => window.synthia.exitBash());
+  }
+});
+
+await check('Bash keeps its gain cap and preserves Play controls across MIDI changes', async () => {
+  const before = await page.evaluate(async () => {
+    const { settings } = await import('./js/state.js');
+    window.synthia.setMacro('cutoff', 0.47);
+    window.synthia.setMacro('resonance', 0.32);
+    window.synthia.setMacro('reverb', 0.63);
+    const arp = { ...settings.arp };
+    window.synthia.setArp({ on: true, hold: true });
+    return { patch: settings.synth.presetId, macros: { ...settings.macros }, arp };
+  });
+  await page.click('#bash-btn');
+  try {
+    const bash = await page.evaluate(async () => {
+      const { settings, bus } = await import('./js/state.js');
+      const { engine } = window.synthia;
+      engine.setMasterVolume(1);
+      bus.emit('midi:program', { program: 2 });
+      bus.emit('midi:macro', { macro: 'reverb', value: 0.9 });
+      bus.emit('midi:sustain', { on: true });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return {
+        gain: engine.masterGain.gain.value,
+        cap: settings.bash.maxVolume,
+        sustain: window.synthia.synth._sustainOn,
+        arp: window.synthia.synth.arp.on,
+        patch: settings.synth.presetId,
+        macros: { ...settings.macros },
+      };
+    });
+    assert(bash.gain <= bash.cap + 0.005, 'master gain exceeded the Bash cap');
+    eq(bash.sustain, false, 'MIDI sustain in Bash');
+    eq(bash.arp, false, 'Play arpeggiator stayed active in Bash');
+    eq({ patch: bash.patch, macros: bash.macros }, { patch: before.patch, macros: before.macros }, 'Play settings changed in Bash');
+  } finally {
+    await page.evaluate(() => window.synthia.exitBash());
+  }
+  await page.waitForTimeout(400);
+  const after = await page.evaluate(async () => {
+    const { settings } = await import('./js/state.js');
+    return {
+      patch: settings.synth.presetId,
+      macros: { ...settings.macros },
+      arp: { ...window.synthia.synth.arp },
+      gain: window.synthia.engine.masterGain.gain.value,
+      expectedGain: settings.master.volume * (0.35 + settings.macros.volume * 0.76),
+    };
+  });
+  await page.evaluate((arp) => window.synthia.setArp(arp), before.arp);
+  eq(after.arp, { ...before.arp, on: true, hold: true }, 'Play arpeggiator after Bash');
+  eq({ patch: after.patch, macros: after.macros }, { patch: before.patch, macros: before.macros }, 'Play settings after Bash');
+  assert(Math.abs(after.gain - after.expectedGain) < 0.005, 'Play volume was not restored');
 });
 
 for (const [name, size] of [

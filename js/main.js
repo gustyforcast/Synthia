@@ -286,12 +286,19 @@ class App {
     bus.on('midi:key-off', ({ note }) => this.keyOff(note, 'midi'));
     bus.on('midi:pad-on', ({ padIndex, velocity }) => this.padHit(padIndex, vel(velocity), 'midi'));
 
-    bus.on('midi:sustain', ({ on }) => this.synth.setSustain(on));
-    bus.on('midi:modwheel', ({ value }) => this.synth.setModWheel(value));
-    bus.on('midi:bend', ({ value }) => this.synth.setBend(value));
+    bus.on('midi:sustain', ({ on }) => {
+      if (this.mode === 'play') this.synth.setSustain(on);
+    });
+    bus.on('midi:modwheel', ({ value }) => {
+      if (this.mode === 'play') this.synth.setModWheel(value);
+    });
+    bus.on('midi:bend', ({ value }) => {
+      if (this.mode === 'play') this.synth.setBend(value);
+    });
     bus.on('midi:panic', () => this.panic());
 
     bus.on('midi:macro', ({ macro, value, delta }) => {
+      if (this.mode !== 'play') return;
       // An endless encoder sends movement rather than position, so it nudges
       // whatever the target is on now instead of jumping it somewhere.
       const next = delta != null
@@ -302,6 +309,7 @@ class App {
 
     // Program change steps through the preset list — nice from a controller.
     bus.on('midi:program', ({ program }) => {
+      if (this.mode !== 'play') return;
       const preset = PRESETS[program % PRESETS.length];
       if (preset) {
         this.setPatch(preset.id);
@@ -351,7 +359,7 @@ class App {
      Settings appliers
      ====================================================================== */
 
-  setPatch(id, { silent = false } = {}) {
+  setPatch(id, { silent = false, preserveMacros = false } = {}) {
     const preset = getPreset(id);
     this.patch = preset;
     settings.synth.presetId = preset.id;
@@ -359,9 +367,11 @@ class App {
     if (preset.engine === 'sampler') this.loadSamplesFor(preset, { silent });
 
     // A patch recalls its own effect levels, like a hardware preset would.
-    settings.macros.cutoff = preset.macroCutoff ?? 0.75;
-    settings.macros.reverb = preset.send.reverb;
-    settings.macros.delay = preset.send.delay;
+    if (!preserveMacros) {
+      settings.macros.cutoff = preset.macroCutoff ?? 0.75;
+      settings.macros.reverb = preset.send.reverb;
+      settings.macros.delay = preset.send.delay;
+    }
     this.applyMacros();
 
     if (!silent) commit('synth');
@@ -571,9 +581,15 @@ class App {
      ====================================================================== */
 
   wireChrome() {
-    qs('#conn-chip').addEventListener('click', () => openConnectSheet(this));
-    qs('#patch-chip').addEventListener('click', () => openSoundSheet(this));
-    qs('#menu-btn').addEventListener('click', () => openSettingsSheet(this));
+    const sheetButton = (selector, open) => {
+      qs(selector).addEventListener('click', (event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        open();
+      });
+    };
+    sheetButton('#conn-chip', () => openConnectSheet(this));
+    sheetButton('#patch-chip', () => openSoundSheet(this));
+    sheetButton('#menu-btn', () => openSettingsSheet(this));
     qs('#oct-down').addEventListener('click', () => this.setOctave(-1));
     qs('#oct-up').addEventListener('click', () => this.setOctave(1));
 
@@ -582,7 +598,11 @@ class App {
       toast('All sound stopped');
     });
 
-    qs('#bash-btn').addEventListener('click', () => this.enterBash());
+    const bashButton = qs('#bash-btn');
+    bashButton.addEventListener('click', () => this.enterBash());
+    bashButton.addEventListener('keydown', (event) => {
+      if (event.repeat && (event.key === ' ' || event.key === 'Enter')) event.preventDefault();
+    });
 
     for (const btn of document.querySelectorAll('.viewbtn')) {
       btn.addEventListener('click', () => this.setView(btn.dataset.view));
@@ -591,7 +611,7 @@ class App {
     qs('#tog-arp').addEventListener('click', () => this.setArp({ on: !settings.arp.on }));
     qs('#tog-hold').addEventListener('click', () => this.setArp({ hold: !settings.arp.hold }));
     qs('#tog-groove').addEventListener('click', () => this.setGroove(!settings.groove.on));
-    qs('#tog-tempo').addEventListener('click', () => openSoundSheet(this, 'beat'));
+    sheetButton('#tog-tempo', () => openSoundSheet(this, 'beat'));
 
     qs('#rec-btn').addEventListener('click', () => this.toggleRecording());
 
@@ -625,17 +645,18 @@ class App {
 
     /* ---- computer keyboard ---- */
     const held = new Set();
+    const app = qs('#app');
     window.addEventListener('keydown', (event) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target.matches?.('input, textarea, select')) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (this.mode !== 'play' || app.inert) return;
+      if (event.target.closest?.('button, a[href], input, textarea, select, [contenteditable], [role="slider"]')) return;
       const key = event.key.toLowerCase();
 
       if (key === ' ') {
         event.preventDefault();
-        this.setGroove(!settings.groove.on);
+        if (!event.repeat) this.setGroove(!settings.groove.on);
         return;
       }
-      if (key === 'escape' && this.mode === 'bash') return;   // Bash needs the hold
 
       const padIndex = COMPUTER_PADS.indexOf(key);
       if (padIndex >= 0) {
@@ -721,8 +742,12 @@ class App {
   async enterBash() {
     if (this.mode === 'bash') return;
     this.panic();
+    this.synth.setBend(0);
+    this.synth.setModWheel(0);
     this.mode = 'bash';
     this.bash.enter();
+    qs('#app').inert = true;
+    qs('#bash-exit').focus({ preventScroll: true });
     this.updateWakeLock();
     try {
       await document.documentElement.requestFullscreen?.();
@@ -737,19 +762,20 @@ class App {
     this.mode = 'play';
     this.bash.exit();
     this.bash.restore();
+    qs('#app').inert = false;
+    qs('#bash-btn').focus({ preventScroll: true });
 
     // Put Play mode back exactly as it was.
-    this.setPatch(settings.synth.presetId, { silent: true });
-    this.applyMacros();
+    this.setPatch(settings.synth.presetId, { silent: true, preserveMacros: true });
+    this.synth.setArp(settings.arp);
+    this.clock.setTempo(settings.groove.tempo);
     if (settings.groove.on) {
       this.groove.setPattern(settings.groove.patternId);
       this.groove.setLevel(settings.groove.level);
       this.groove.start();
-      this.clock.setTempo(settings.groove.tempo);
-      this.clock.start();
-    } else if (!settings.arp.on) {
-      this.clock.stop();
     }
+    if (settings.groove.on || settings.arp.on) this.clock.start();
+    else this.clock.stop();
 
     try {
       if (document.fullscreenElement) document.exitFullscreen?.();

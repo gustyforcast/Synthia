@@ -141,8 +141,8 @@ export function holdToConfirm(el, { durationMs = 3000, onProgress, onComplete })
   const begin = (event) => {
     event.preventDefault();
     event.stopPropagation();
+    if (raf) return;
     startedAt = performance.now();
-    cancelAnimationFrame(raf);
     raf = requestAnimationFrame(tick);
   };
 
@@ -156,5 +156,15 @@ export function holdToConfirm(el, { durationMs = 3000, onProgress, onComplete })
   el.addEventListener('pointerup', cancel);
   el.addEventListener('pointercancel', cancel);
   el.addEventListener('pointerleave', cancel);
+  const isHoldKey = (event) => event.key === ' ' || event.key === 'Enter';
+  el.addEventListener('keydown', (event) => {
+    if (isHoldKey(event)) begin(event);
+  });
+  el.addEventListener('keyup', (event) => {
+    if (!isHoldKey(event)) return;
+    event.preventDefault();
+    cancel();
+  });
+  el.addEventListener('blur', cancel);
   return { cancel };
 }

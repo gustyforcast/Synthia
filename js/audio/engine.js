@@ -51,6 +51,7 @@ export class Engine {
     this.channels = new Map();
     this.ready = false;
     this._masterVolume = 0.85;
+    this._ceiling = 1;
   }
 
   /**
@@ -122,7 +123,7 @@ export class Engine {
     this.limiter.release.value = 0.18;
 
     this.masterGain = ctx.createGain();
-    this.masterGain.gain.value = this._masterVolume;
+    this.masterGain.gain.value = Math.min(this._masterVolume, this._ceiling);
 
     /* The last word before the speaker. The compressor above can't stop a
        hard attack: it needs a few milliseconds to react, and Chrome adds its
@@ -206,8 +207,7 @@ export class Engine {
 
   setMasterVolume(v) {
     this._masterVolume = clamp(v, 0, 1);
-    if (!this.masterGain) return;
-    this.masterGain.gain.setTargetAtTime(this._masterVolume, this.ctx.currentTime, 0.02);
+    this._updateMasterGain();
   }
 
   setLimiter(on) {
@@ -218,10 +218,15 @@ export class Engine {
   }
 
   /** Ceiling for Bash mode so a toddler can't reach an unpleasant volume. */
-  setCeiling(maxGain) {
+  setCeiling(maxGain = 1) {
+    this._ceiling = clamp(maxGain, 0, 1);
+    this._updateMasterGain();
+  }
+
+  _updateMasterGain() {
     if (!this.masterGain) return;
-    const target = Math.min(this._masterVolume, clamp(maxGain, 0, 1));
-    this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.05);
+    const target = Math.min(this._masterVolume, this._ceiling);
+    this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
   }
 
   setDrive(v) {

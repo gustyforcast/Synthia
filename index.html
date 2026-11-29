@@ -35,7 +35,7 @@
   </div>
 </div>
 
-<div class="app" id="app" hidden>
+<div class="app" id="app" tabindex="-1" hidden>
 
   <header class="topbar">
     <button class="chip chip--conn" id="conn-chip" aria-label="Connection">
@@ -116,14 +116,15 @@
 <!-- Bash mode lives outside .app so it can cover everything -->
 <div class="bash" id="bash" hidden>
   <div class="bash__tiles" id="bash-tiles"></div>
-  <button class="bash__exit" id="bash-exit" aria-label="Hold to exit Bash mode">
+  <button class="bash__exit" id="bash-exit" aria-label="Hold for three seconds to exit Bash mode">
     <svg viewBox="0 0 44 44" aria-hidden="true">
       <circle class="bash__ring-bg" cx="22" cy="22" r="19"></circle>
       <circle class="bash__ring" id="bash-ring" cx="22" cy="22" r="19"></circle>
     </svg>
-    <span class="bash__exit-label">hold</span>
+    <span class="bash__exit-label">Hold 3s to exit</span>
   </button>
   <div class="bash__toast" id="bash-toast" hidden></div>
+  <div class="bash__status" id="bash-status" role="status"></div>
 </div>
 
 <div class="sheet-root" id="sheet-root"></div>

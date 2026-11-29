@@ -3,6 +3,7 @@
 import { h, qs } from './dom.js';
 
 let current = null;
+let sheetId = 0;
 
 /**
  * Builders receive `(body, api)`. They run synchronously while the sheet is
@@ -19,6 +20,9 @@ export function openSheet({ title, tabs = null, build = null, activeTab = null, 
   closeSheet();
 
   const root = qs('#sheet-root');
+  const app = qs('#app');
+  const opener = document.activeElement;
+  const background = [qs('#splash'), app].filter((el) => !el.inert);
   const body = h('div.sheet__body');
   const scrim = h('div.scrim');
   const closeBtn = h('button.sheet__close', { 'aria-label': 'Close' }, '✕');
@@ -52,29 +56,63 @@ export function openSheet({ title, tabs = null, build = null, activeTab = null, 
     }
   };
 
+  const rebuild = (fn, scroll = 0) => {
+    body.replaceChildren();
+    runBuild(fn);
+    body.scrollTop = scroll;
+  };
+
   if (tabs?.length) {
     const buttons = new Map();
+    const idPrefix = `sheet-${++sheetId}`;
+    body.id = `${idPrefix}-panel`;
+    body.setAttribute('role', 'tabpanel');
+    body.tabIndex = 0;
     const select = (id) => {
-      for (const [key, btn] of buttons) btn.classList.toggle('is-on', key === id);
-      body.textContent = '';
-      body.scrollTop = 0;
+      for (const [key, btn] of buttons) {
+        const selected = key === id;
+        btn.classList.toggle('is-on', selected);
+        btn.setAttribute('aria-selected', String(selected));
+        btn.tabIndex = selected ? 0 : -1;
+      }
+      body.setAttribute('aria-labelledby', buttons.get(id).id);
       api.activeTab = id;
-      runBuild(tabs.find((t) => t.id === id)?.build);
+      rebuild(tabs.find((t) => t.id === id)?.build);
     };
     const tabBar = h('div.tabs', { role: 'tablist' });
     for (const tab of tabs) {
-      const btn = h('button.tab', { role: 'tab', onclick: () => select(tab.id) }, tab.label);
+      const btn = h('button.tab', {
+        id: `${idPrefix}-${tab.id}`,
+        role: 'tab',
+        'aria-controls': body.id,
+        onclick: () => select(tab.id),
+      }, tab.label);
       buttons.set(tab.id, btn);
       tabBar.append(btn);
     }
+    tabBar.addEventListener('keydown', (event) => {
+      const index = tabs.findIndex((tab) => buttons.get(tab.id) === event.target);
+      if (index < 0) return;
+      let next;
+      switch (event.key) {
+        case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+        case 'ArrowRight': next = (index + 1) % tabs.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = tabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      const { id } = tabs[next];
+      select(id);
+      buttons.get(id).focus();
+    });
     sheet.append(tabBar, body);
     root.append(scrim, sheet);
 
     api.refresh = () => {
-      const scroll = body.scrollTop;
-      body.textContent = '';
-      runBuild(tabs.find((t) => t.id === api.activeTab)?.build);
-      body.scrollTop = scroll;
+      const restoreFocus = body.contains(document.activeElement);
+      rebuild(tabs.find((t) => t.id === api.activeTab)?.build, body.scrollTop);
+      if (restoreFocus) body.focus({ preventScroll: true });
     };
 
     select(activeTab && tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0].id);
@@ -82,8 +120,9 @@ export function openSheet({ title, tabs = null, build = null, activeTab = null, 
     sheet.append(body);
     root.append(scrim, sheet);
     api.refresh = () => {
-      body.textContent = '';
-      runBuild(build);
+      const restoreFocus = body.contains(document.activeElement);
+      rebuild(build);
+      if (restoreFocus) closeBtn.focus({ preventScroll: true });
     };
     runBuild(build);
   }
@@ -97,7 +136,12 @@ export function openSheet({ title, tabs = null, build = null, activeTab = null, 
     if (current !== api) return;
     scrim.classList.remove('is-open');
     sheet.classList.remove('is-open');
+    sheet.inert = true;
+    for (const el of background) el.inert = false;
     current = null;
+    const target = opener?.isConnected && opener !== document.body && !opener.closest('.splash.is-going, [inert], [hidden]')
+      ? opener : app;
+    target.focus({ preventScroll: true });
     onClose?.();
     setTimeout(() => {
       scrim.remove();
@@ -108,6 +152,15 @@ export function openSheet({ title, tabs = null, build = null, activeTab = null, 
   api._doClose = doClose;
   scrim.addEventListener('pointerdown', doClose);
   closeBtn.addEventListener('click', doClose);
+  sheet.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const stops = [...sheet.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]
+      .filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+    const edge = event.shiftKey ? stops[0] : stops.at(-1);
+    if (document.activeElement !== edge) return;
+    event.preventDefault();
+    (event.shiftKey ? stops.at(-1) : stops[0]).focus();
+  });
 
   /* Drag the grab handle down to dismiss. */
   let startY = null;
@@ -133,6 +186,8 @@ export function openSheet({ title, tabs = null, build = null, activeTab = null, 
   }
 
   current = api;
+  for (const el of background) el.inert = true;
+  closeBtn.focus({ preventScroll: true });
   return api;
 }
 

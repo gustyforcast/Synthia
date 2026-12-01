@@ -15,7 +15,7 @@ Use a Mac with Xcode 16 or newer and Node.js 20 or newer. The app targets iOS an
    ```
 
 2. Choose the **App** scheme and an iPhone simulator, then click **Run**. The on-screen keys, pads, sounds, and Bash mode are available without a keyboard.
-3. To run on an iPhone, select your team under **App → Signing & Capabilities** and choose the device as the run destination. The prototype bundle ID is `io.github.gustyforcast.synthia`. Use a bundle ID registered to your team if Xcode requires one.
+3. To run on an iPhone, select your team under **App → Signing & Capabilities** and choose the device as the run destination. The prototype bundle ID is `com.timdeacon.synthia`. Use a bundle ID registered to your team if Xcode requires one.
 
 Run `npm run ios:sync` again after changing web assets. The command stages only the app's HTML, CSS, JavaScript, icons, samples, manifest, service worker, and version file.
 

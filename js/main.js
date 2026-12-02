@@ -689,7 +689,7 @@ class App {
     const time = qs('#rec-time');
 
     if (!this.recorder.supported) {
-      toast('This browser can’t record audio', { kind: 'bad' });
+      toast('Recording isn’t available here', { kind: 'bad' });
       return;
     }
 
@@ -797,7 +797,9 @@ window.synthia = app;   // handy in the console, and used by the test harness
 
 function describeSplash() {
   const hint = qs('#splash-hint');
-  if (platform.isIOS && !platform.hasWebMidi && !platform.hasWebBluetooth) {
+  if (app.hub.native.isIOS) {
+    hint.textContent = 'Open Keyboard to pair a Bluetooth MIDI device after starting.';
+  } else if (platform.isIOS && !platform.hasWebMidi && !platform.hasWebBluetooth) {
     hint.innerHTML = 'Heads up: Safari on iPhone can’t see MIDI hardware. '
       + 'Everything on screen works, and the Keyboard screen explains how to get your '
       + 'controller talking.';

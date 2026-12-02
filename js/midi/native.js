@@ -3,10 +3,11 @@
    The contract, deliberately tiny so the Swift/Kotlin side stays short:
 
      window.SynthiaNative = {
+       platform?: 'android'|'ios',
        listDevices(): Promise<Array<{id, name}>>,
        connect(id): Promise<void>,
        disconnect(): Promise<void>,
-       showPairingUI?(): Promise<void>,   // iOS CoreMIDI BLE pairing sheet
+       showPairingUI?(): Promise<void>,   // resolves when the iOS pairing sheet dismisses
      }
 
    The shell pushes incoming MIDI by calling, on every message:
@@ -31,18 +32,27 @@ export class NativeMidiTransport {
 
     window.__synthiaMidi = (bytes) => {
       if (!bytes || !bytes.length) return;
+      if (this.isIOS && this.status !== 'connected') return;
       this.onMessage?.(Array.from(bytes), performance.now());
     };
 
     window.__synthiaMidiStatus = (info = {}) => {
-      this._name = info.name || this._name;
       this.status = info.status || 'connected';
+      this._name = info.name || this._name;
+      if (this.isIOS && (this.status === 'idle' || this.status === 'error')) {
+        this._name = '';
+        this._id = '';
+      }
       this.onStatus?.({ kind: this.kind, status: this.status, detail: '', name: this._name });
     };
   }
 
   get available() {
     return !!window.SynthiaNative;
+  }
+
+  get isIOS() {
+    return window.SynthiaNative?.platform === 'ios';
   }
 
   get deviceName() {
@@ -57,15 +67,17 @@ export class NativeMidiTransport {
     if (!this.available) return [];
     try {
       return (await window.SynthiaNative.listDevices()) || [];
-    } catch {
+    } catch (err) {
+      if (this.isIOS) throw err;
       return [];
     }
   }
 
   /** Opens the OS Bluetooth-MIDI pairing sheet, if the shell provides one. */
   async showPairingUI() {
+    if (typeof window.SynthiaNative?.showPairingUI !== 'function') return false;
     try {
-      await window.SynthiaNative.showPairingUI?.();
+      await window.SynthiaNative.showPairingUI();
       return true;
     } catch {
       return false;
@@ -83,6 +95,7 @@ export class NativeMidiTransport {
 
   async connect({ deviceId } = {}) {
     if (!this.available) throw new Error('No native MIDI bridge in this build.');
+    if (this.isIOS) return this._connectIOS(deviceId);
     this.status = 'connecting';
     this.onStatus?.({ kind: this.kind, status: 'connecting', detail: '', name: this._name });
 
@@ -113,13 +126,45 @@ export class NativeMidiTransport {
     return target;
   }
 
+  async _connectIOS(deviceId) {
+    if (!/^midi:-?\d+$/.test(deviceId || '') || this.status === 'connecting') return null;
+
+    const wasConnected = this.status === 'connected';
+    const previousId = this._id;
+    this.status = 'connecting';
+    this.onStatus?.({ kind: this.kind, status: this.status, detail: '', name: this._name });
+    try {
+      await window.SynthiaNative.connect(deviceId);
+    } catch (err) {
+      // A failed replacement leaves the current source open. An idle callback
+      // during the request means that source was removed in the meantime.
+      if (this.status === 'connecting') {
+        this.status = wasConnected ? 'connected' : 'error';
+        this.onStatus?.({ kind: this.kind, status: this.status, detail: err?.message || '', name: this._name });
+      }
+      return null;
+    }
+
+    if (this.status !== 'connected' && this.status !== 'connecting') return null;
+    this._id = deviceId;
+    if (this.status === 'connecting' && previousId !== deviceId) this._name = '';
+    this.status = 'connected';
+    this.onStatus?.({ kind: this.kind, status: this.status, detail: '', name: this._name });
+    return { id: deviceId, name: this._name };
+  }
+
   disconnect() {
     try {
-      window.SynthiaNative?.disconnect?.();
+      const pending = window.SynthiaNative?.disconnect?.();
+      if (this.isIOS) pending?.catch(() => {});
     } catch {
       /* ignore */
     }
     this.status = 'idle';
+    if (this.isIOS) {
+      this._name = '';
+      this._id = '';
+    }
     this.onStatus?.({ kind: this.kind, status: 'idle', detail: '', name: '' });
   }
 }

@@ -7,9 +7,17 @@
   "scripts": {
     "start": "npx http-server -p 8123 -s",
     "icons": "node tools/make-icons.mjs",
-    "test": "node tools/smoke-test.mjs"
+    "test": "node tools/smoke-test.mjs",
+    "ios:stage": "node tools/stage-ios.mjs",
+    "ios:sync": "npm run ios:stage && cap sync ios",
+    "ios:open": "cap open ios"
   },
   "devDependencies": {
+    "@capacitor/cli": "7.6.11",
     "playwright": "^1.56.0"
+  },
+  "dependencies": {
+    "@capacitor/core": "7.6.11",
+    "@capacitor/ios": "7.6.11"
   }
 }

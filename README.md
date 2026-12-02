@@ -125,8 +125,8 @@ To use the physical keyboard, pick one:
   Bluetooth. It supplies the Web MIDI support Safari lacks.
 - **Bluefy** (free) — open this page inside it and use *Connect over Bluetooth*.
   It supplies Web Bluetooth, which the app uses to talk BLE-MIDI directly.
-- **Build the native wrapper** — see [docs/IOS.md](docs/IOS.md). Reuses this
-  codebase unchanged plus about 150 lines of Swift.
+- **Run the iOS prototype** — see [docs/IOS.md](docs/IOS.md). It packages the
+  shared web app and connects the keyboard through CoreMIDI.
 
 ### Desktop
 

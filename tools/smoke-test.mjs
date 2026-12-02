@@ -965,6 +965,123 @@ await check('in the Android app: reconnects natively, plays, keeps running hidde
   eq(res.audio, 'running', 'audio must keep running when the app is hidden');
 });
 
+await check('in the iOS app: pairs, refreshes, and opens only the chosen MIDI input', async () => {
+  const appCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await appCtx.addInitScript(() => {
+      const midi = window.__iosMidi = {
+        calls: [],
+        devices: [],
+        listError: false,
+      };
+      window.SynthiaNative = {
+        platform: 'ios',
+        listDevices: async () => {
+          midi.calls.push('list');
+          if (midi.listError) throw new Error('CoreMIDI is unavailable');
+          return midi.devices;
+        },
+        showPairingUI: () => new Promise((resolve) => {
+          midi.calls.push('pair');
+          midi.dismissPairing = resolve;
+        }),
+        connect: async (id) => {
+          midi.calls.push(`connect ${id}`);
+          const device = midi.devices.find((d) => d.id === id);
+          if (!device) throw new Error('MIDI input is no longer available');
+          window.__synthiaMidiStatus({ status: 'connected', name: device.name });
+        },
+        disconnect: async () => window.__synthiaMidiStatus({ status: 'idle', name: '' }),
+      };
+    });
+    const app = await appCtx.newPage();
+    const errs = [];
+    app.on('pageerror', (e) => errs.push(e.message));
+    await app.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: 'networkidle' });
+    await app.getByText('Open Keyboard to pair a Bluetooth MIDI device after starting.').waitFor({ timeout: 3000 });
+    await app.click('#splash-start');
+    await app.getByRole('button', { name: 'Start playing', exact: true }).click();
+    await app.click('#conn-chip');
+    const sheet = app.getByRole('dialog', { name: 'Keyboard' });
+    const refresh = sheet.getByRole('button', { name: 'Refresh', exact: true });
+    await refresh.click({ timeout: 3000 });
+    await sheet.getByText(/No MIDI inputs found/).waitFor({ timeout: 3000 });
+
+    const listsBeforePair = await app.evaluate(() => window.__iosMidi.calls.length);
+    await sheet.getByRole('button', { name: 'Pair', exact: true }).click();
+    await app.waitForFunction(() => typeof window.__iosMidi.dismissPairing === 'function');
+    eq(await app.evaluate((start) => window.__iosMidi.calls.slice(start), listsBeforePair), ['pair'],
+      'the page should wait for the system pairing sheet to dismiss before listing devices');
+    await app.evaluate(() => {
+      window.__iosMidi.devices = [
+        { id: 'midi:12', name: 'First input' },
+        { id: 'midi:29', name: 'Chosen keyboard' },
+      ];
+      window.__iosMidi.dismissPairing();
+    });
+    await sheet.getByText('Chosen keyboard', { exact: true }).waitFor({ timeout: 3000 });
+    eq(await app.evaluate(() => window.__iosMidi.calls.filter((call) => call.startsWith('connect '))), [],
+      'pairing and listing should leave both inputs unselected');
+    await sheet.getByRole('button', { name: 'Connect to Chosen keyboard', exact: true }).click();
+    await app.waitForFunction(() => document.querySelector('#conn-label').textContent === 'Chosen keyboard');
+    eq(await app.evaluate(() => window.__iosMidi.calls.filter((call) => call.startsWith('connect '))), ['connect midi:29'],
+      'the page should open the selected stable CoreMIDI ID');
+    const note = await app.evaluate(async () => {
+      const { bus } = await import('./js/state.js');
+      const keys = [];
+      const off = bus.on('midi:key-on', ({ note }) => keys.push(note));
+      window.__synthiaMidi([0x90, 60, 100]);
+      window.__synthiaMidi([0x80, 60, 0]);
+      off();
+      return keys;
+    });
+    eq(note, [60], 'a note from the selected native input should reach the synth');
+
+    await app.evaluate(() => {
+      window.__iosMidi.devices = window.__iosMidi.devices.filter((device) => device.id !== 'midi:12');
+    });
+    await sheet.getByRole('button', { name: 'Connect to First input', exact: true }).click();
+    await sheet.getByText(/Couldn’t connect to First input/).waitFor({ timeout: 3000 });
+    eq(await app.locator('#conn-label').textContent(), 'Chosen keyboard', 'a failed switch should preserve the connected input');
+
+    await app.evaluate(() => {
+      window.__synthiaMidiStatus({ status: 'idle', name: '' });
+      window.__iosMidi.listError = true;
+    });
+    await sheet.getByText('No keyboard', { exact: true }).first().waitFor({ timeout: 3000 });
+    eq(await app.evaluate(() => window.synthia.hub.native.deviceId), '', 'a removed input should clear the active ID');
+    await refresh.click();
+    await sheet.getByText(/Couldn’t refresh MIDI inputs/).waitFor({ timeout: 3000 });
+
+    // App Review rejects an app that tells people to install it from Safari or
+    // points them at another platform, so none of that may show in the iOS app.
+    const webOnly = /Safari|Chrome|Add to Home Screen|Bluefy|Web MIDI Browser|Android|\.apk|This browser/i;
+    const keyboardText = await sheet.innerText();
+    eq(webOnly.test(keyboardText), false, `the iOS app's Keyboard sheet shows web-only guidance: ${keyboardText.match(webOnly)}`);
+    await app.keyboard.press('Escape');
+    await app.evaluate(async () => {
+      const { openSettingsSheet } = await import('./js/ui/panels.js');
+      openSettingsSheet(window.synthia, 'about');
+    });
+    const about = app.getByRole('dialog', { name: 'Settings' });
+    await about.getByText('This device', { exact: true }).waitFor({ timeout: 3000 });
+    const aboutText = await about.innerText();
+    eq(webOnly.test(aboutText), false, `the iOS app's About tab shows web-only guidance: ${aboutText.match(webOnly)}`);
+    await app.keyboard.press('Escape');
+    await app.click('#conn-chip');
+
+    await app.waitForFunction(() => JSON.parse(localStorage.getItem('synthia.settings.v2'))?.lastDevice.id === 'midi:29');
+    await app.reload({ waitUntil: 'networkidle' });
+    await app.click('#splash-start');
+    await app.waitForFunction(() => window.synthia.hub.status === 'error');
+    eq(await app.evaluate(() => window.__iosMidi.calls), ['connect midi:29'],
+      'a stale saved ID should fail cleanly without opening another input');
+    eq(errs, [], 'no page errors in the iOS app');
+  } finally {
+    await appCtx.close();
+  }
+});
+
 // And in a browser tab, the original behaviour stands: hidden means stopped.
 await check('in a browser tab, hiding still stops the audio', async () => {
   const state = await page.evaluate(async () => {

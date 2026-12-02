@@ -55,6 +55,7 @@ Every new file under `js/` must also be listed in `sw.js`'s precache list.
   Don't show browser-only guidance there: no "Add to Home Screen", no Safari or
   Chrome advice, no links to the Android APK. App Review rejects apps that point
   to other platforms or look like a website in a wrapper.
+- `AppDelegate` sets the audio session to `.playback` so the app sounds when the phone is on Silent. Keep it.
 - The app collects no data and makes no network requests beyond its own bundled
   files. `ios/App/App/PrivacyInfo.xcprivacy` declares that; update it if that
   ever changes.

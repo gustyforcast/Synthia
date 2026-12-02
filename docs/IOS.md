@@ -45,3 +45,4 @@ The simulator is suitable for launching the app and testing the on-screen instru
 - `Info.plist` declares `ITSAppUsesNonExemptEncryption = NO`, so uploads don't ask about export compliance. The app uses no encryption of its own.
 - `App/PrivacyInfo.xcprivacy` declares no tracking and no data collected. In App Store Connect the matching privacy answer is **Data Not Collected**. Check **Product → Archive**, then **Generate Privacy Report** in the Organizer, before each submission.
 - Inside the app, the web code hides its browser-only guidance (Add to Home Screen, Safari and Android advice). `tools/smoke-test.mjs` fails if any of it comes back.
+- `AppDelegate` sets the audio session to `.playback` at launch, so Synthia plays with the Ring/Silent switch on Silent. Check this on a device before each submission.

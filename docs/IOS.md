@@ -38,3 +38,10 @@ The simulator is suitable for launching the app and testing the on-screen instru
 ## How the bridge works
 
 `SynthiaViewController.swift` registers the local Capacitor plugin and installs `window.SynthiaNative` before the web app starts. `SynthiaMidiPlugin.swift` lists CoreMIDI sources by stable unique ID, presents Apple's Bluetooth MIDI sheet, and forwards MIDI 1.0 channel messages through the existing `window.__synthiaMidi` callback. When the selected source disappears, the plugin reports idle so the shared app can release held notes.
+
+## Before an App Store upload
+
+- Raise **Build** (`CURRENT_PROJECT_VERSION`) under **App → General** for every upload, and **Version** (`MARKETING_VERSION`) for every release.
+- `Info.plist` declares `ITSAppUsesNonExemptEncryption = NO`, so uploads don't ask about export compliance. The app uses no encryption of its own.
+- `App/PrivacyInfo.xcprivacy` declares no tracking and no data collected. In App Store Connect the matching privacy answer is **Data Not Collected**. Check **Product → Archive**, then **Generate Privacy Report** in the Organizer, before each submission.
+- Inside the app, the web code hides its browser-only guidance (Add to Home Screen, Safari and Android advice). `tools/smoke-test.mjs` fails if any of it comes back.

@@ -3,8 +3,8 @@
    site's content, so it changes exactly when the code does. */
 
 export const VERSION = {
-  id: '006e7a5',
-  builtAt: '2026-11-29T04:31:28Z',
+  id: 'bb40b07',
+  builtAt: '2026-12-02T14:07:24Z',
 };
 
 /** "a1b2c3d · 20 Aug 14:32" for the splash, or just "dev" from an unstamped tree. */

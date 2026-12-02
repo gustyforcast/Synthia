@@ -1053,6 +1053,23 @@ await check('in the iOS app: pairs, refreshes, and opens only the chosen MIDI in
     await refresh.click();
     await sheet.getByText(/Couldn’t refresh MIDI inputs/).waitFor({ timeout: 3000 });
 
+    // App Review rejects an app that tells people to install it from Safari or
+    // points them at another platform, so none of that may show in the iOS app.
+    const webOnly = /Safari|Chrome|Add to Home Screen|Bluefy|Web MIDI Browser|Android|\.apk|This browser/i;
+    const keyboardText = await sheet.innerText();
+    eq(webOnly.test(keyboardText), false, `the iOS app's Keyboard sheet shows web-only guidance: ${keyboardText.match(webOnly)}`);
+    await app.keyboard.press('Escape');
+    await app.evaluate(async () => {
+      const { openSettingsSheet } = await import('./js/ui/panels.js');
+      openSettingsSheet(window.synthia, 'about');
+    });
+    const about = app.getByRole('dialog', { name: 'Settings' });
+    await about.getByText('This device', { exact: true }).waitFor({ timeout: 3000 });
+    const aboutText = await about.innerText();
+    eq(webOnly.test(aboutText), false, `the iOS app's About tab shows web-only guidance: ${aboutText.match(webOnly)}`);
+    await app.keyboard.press('Escape');
+    await app.click('#conn-chip');
+
     await app.waitForFunction(() => JSON.parse(localStorage.getItem('synthia.settings.v2'))?.lastDevice.id === 'midi:29');
     await app.reload({ waitUntil: 'networkidle' });
     await app.click('#splash-start');

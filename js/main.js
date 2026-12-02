@@ -689,7 +689,7 @@ class App {
     const time = qs('#rec-time');
 
     if (!this.recorder.supported) {
-      toast('This browser can’t record audio', { kind: 'bad' });
+      toast('Recording isn’t available here', { kind: 'bad' });
       return;
     }
 

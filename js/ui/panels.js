@@ -313,7 +313,7 @@ function buildPlatformHelp(caps) {
     );
   }
   if (caps.native) {
-    return group('This build', note('Running in the native shell, so Bluetooth MIDI is handled by the operating system.'));
+    return group('Connecting', note('Your keyboard connects through the system’s Bluetooth MIDI. Tap Pair to find it, then pick it from the list.'));
   }
 
   if (caps.isIOS && !caps.anyMidi) {
@@ -1073,7 +1073,7 @@ function buildAudioSettings(app, body, sheet) {
       h('div.row__text', null,
         h('div.row__label', null, 'Latency'),
         h('div.row__sub', null, ms == null
-          ? 'This browser does not report its latency.'
+          ? 'Output latency isn’t reported here.'
           : `${ms} ms from touch to sound${lat.sampleRate ? `, ${(lat.sampleRate / 1000).toFixed(1)} kHz` : ''}.`),
       ),
       h('span.pill', { class: `pill--${latKind}` }, ms == null ? 'unknown' : `${ms} ms`),
@@ -1123,8 +1123,8 @@ function buildAudioSettings(app, body, sheet) {
     app.recorder.supported
       ? buttonRow('Recorded takes', `${app.recorder.takes.length} saved this session`, 'Open',
         () => openTakesSheet(app))
-      : row('Not supported', 'This browser can’t record audio.', null),
-    note('Takes live in memory only — download the ones you want to keep before closing the tab.'),
+      : row('Not supported', 'Recording isn’t available here.', null),
+    note('Takes live in memory only — download the ones you want to keep before closing Synthia.'),
   ));
 }
 
@@ -1199,22 +1199,30 @@ function buildBashSettings(app, body, sheet) {
 function buildAbout(app, body) {
   const caps = app.hub.capabilities();
 
-  body.append(group('Install it',
-    platform.standalone
-      ? note('Already installed — you are running it from the home screen.')
-      : stepList(
-        platform.isIOS
-          ? 'In Safari, tap <b>Share</b> then <b>Add to Home Screen</b>.'
-          : 'In Chrome, open the <b>⋮</b> menu and tap <b>Install app</b> or <b>Add to Home screen</b>.',
-        'It then opens full screen with no browser bars, and works offline.',
-      ),
-  ));
+  /* Inside the native app there is nothing to install and no browser to
+     describe, and App Review reads web-install steps as a sign of a web wrapper. */
+  if (!caps.native) {
+    body.append(group('Install it',
+      platform.standalone
+        ? note('Already installed — you are running it from the home screen.')
+        : stepList(
+          platform.isIOS
+            ? 'In Safari, tap <b>Share</b> then <b>Add to Home Screen</b>.'
+            : 'In Chrome, open the <b>⋮</b> menu and tap <b>Install app</b> or <b>Add to Home screen</b>.',
+          'It then opens full screen with no browser bars, and works offline.',
+        ),
+    ));
+  }
 
-  body.append(group('This browser',
-    row('Web MIDI', caps.webmidi ? 'Supported' : 'Not supported',
-      h('span.pill', { class: caps.webmidi ? 'pill--good' : 'pill--bad' }, caps.webmidi ? 'yes' : 'no')),
-    row('Web Bluetooth', caps.bluetooth ? 'Supported' : 'Not supported',
-      h('span.pill', { class: caps.bluetooth ? 'pill--good' : 'pill--bad' }, caps.bluetooth ? 'yes' : 'no')),
+  body.append(group(caps.native ? 'This device' : 'This browser',
+    caps.native
+      ? row('Bluetooth MIDI', 'Handled by the system', h('span.pill.pill--good', null, 'yes'))
+      : [
+        row('Web MIDI', caps.webmidi ? 'Supported' : 'Not supported',
+          h('span.pill', { class: caps.webmidi ? 'pill--good' : 'pill--bad' }, caps.webmidi ? 'yes' : 'no')),
+        row('Web Bluetooth', caps.bluetooth ? 'Supported' : 'Not supported',
+          h('span.pill', { class: caps.bluetooth ? 'pill--good' : 'pill--bad' }, caps.bluetooth ? 'yes' : 'no')),
+      ],
     row('Audio recording', app.recorder.supported ? 'Supported' : 'Not supported',
       h('span.pill', { class: app.recorder.supported ? 'pill--good' : 'pill--bad' },
         app.recorder.supported ? 'yes' : 'no')),
@@ -1246,7 +1254,7 @@ function buildAbout(app, body) {
   ));
 
   body.append(group('About',
-    note('Synthia turns a Bluetooth MIDI controller into a synth and drum machine that plays through the phone. Every sound is generated live in the browser — there are no samples to download, and it works with no network once installed.'),
+    note('Synthia turns a Bluetooth MIDI controller into a synth and drum machine that plays through the phone. The grand piano is recorded; every other sound is generated live, and it all works with no network.'),
   ));
 }
 

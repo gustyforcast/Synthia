@@ -49,11 +49,12 @@ const STATUS_PILL = {
    ========================================================================== */
 
 export function openConnectSheet(app, activeTab = 'connect') {
+  const iosInputs = { busy: '', devices: null, error: '' };
   const sheet = openSheet({
     title: 'Keyboard',
     activeTab,
     tabs: [
-      { id: 'connect', label: 'Connect', build: (body, api) => buildConnect(app, body, api) },
+      { id: 'connect', label: 'Connect', build: (body, api) => buildConnect(app, body, api, iosInputs) },
       { id: 'mapping', label: 'Mapping', build: (body, api) => buildMapping(app, body, api) },
       { id: 'monitor', label: 'Monitor', build: (body) => buildMonitor(app, body) },
     ],
@@ -74,8 +75,9 @@ export function openConnectSheet(app, activeTab = 'connect') {
   return sheet;
 }
 
-function buildConnect(app, body, sheet) {
+function buildConnect(app, body, sheet, iosInputs) {
   const caps = app.hub.capabilities();
+  const nativeIOS = app.hub.native.isIOS;
   const status = app.hub.status;
   const name = app.hub.deviceName;
 
@@ -99,7 +101,7 @@ function buildConnect(app, body, sheet) {
   /* ---- the buttons that actually connect ---- */
   const actions = [];
 
-  if (caps.bluetooth) {
+  if (caps.bluetooth && !nativeIOS) {
     actions.push(buttonRow(
       'Connect over Bluetooth',
       'Talks to the keyboard directly. Put it in pairing mode first, then pick it from the list.',
@@ -116,7 +118,7 @@ function buildConnect(app, body, sheet) {
     ));
   }
 
-  if (caps.webmidi) {
+  if (caps.webmidi && !nativeIOS) {
     actions.push(buttonRow(
       'Use Web MIDI',
       'For a keyboard already paired in your phone’s Bluetooth settings, or plugged in by USB.',
@@ -135,6 +137,8 @@ function buildConnect(app, body, sheet) {
 
   if (caps.native && window.SynthiaNative?.platform === 'android') {
     actions.push(...buildNativeFinder(app, sheet));
+  } else if (nativeIOS) {
+    actions.push(...buildIOSInputFinder(app, sheet, iosInputs));
   } else if (caps.native) {
     actions.push(buttonRow(
       'Pair with the app',
@@ -153,7 +157,7 @@ function buildConnect(app, body, sheet) {
   }
 
   /* ---- Web MIDI input picker ---- */
-  if (caps.webmidi && app.hub.webmidi.access) {
+  if (!nativeIOS && caps.webmidi && app.hub.webmidi.access) {
     const inputs = app.hub.webmidi.inputs;
     if (inputs.length) {
       const options = [{ label: 'All inputs', value: 'all' },
@@ -187,6 +191,77 @@ function buildConnect(app, body, sheet) {
     'Close',
     () => closeSheet(),
   )));
+}
+
+function buildIOSInputFinder(app, sheet, state) {
+  const run = async (action, operation) => {
+    if (state.busy || app.hub.native.status === 'connecting') return;
+    state.busy = action;
+    state.error = '';
+    sheet.refresh();
+    try {
+      await operation();
+    } finally {
+      state.busy = '';
+      sheet.refresh();
+    }
+  };
+
+  const refreshInputs = async () => {
+    try {
+      state.devices = await app.hub.native.listDevices();
+    } catch {
+      state.devices = null;
+      state.error = 'Couldn’t refresh MIDI inputs. Try again.';
+    }
+  };
+
+  const rows = [
+    buttonRow(
+      'Pair a Bluetooth keyboard',
+      'Put the keyboard in pairing mode. Pair it in the iOS sheet, then choose it here.',
+      state.busy === 'pair' ? 'Pairing…' : 'Pair',
+      () => run('pair', async () => {
+        if (await app.hub.native.showPairingUI()) await refreshInputs();
+        else state.error = 'Couldn’t open Bluetooth MIDI pairing. Try again.';
+      }),
+    ),
+    buttonRow(
+      'MIDI inputs',
+      'Refresh to find paired Bluetooth and connected USB keyboards.',
+      state.busy === 'refresh' ? 'Refreshing…' : 'Refresh',
+      () => run('refresh', refreshInputs),
+    ),
+  ];
+
+  for (const device of state.devices || []) {
+    const current = app.hub.connected && app.hub.active === app.hub.native && app.hub.native.deviceId === device.id;
+    const name = device.name || 'MIDI input';
+    const inputRow = buttonRow(name, null, current ? 'Connected' : 'Connect', () => run('connect', async () => {
+      const selected = await app.hub.connect({ kind: 'native', interactive: true, deviceId: device.id });
+      if (!selected) {
+        state.error = `Couldn’t connect to ${name}. Refresh the inputs and try again.`;
+        return;
+      }
+      settings.lastDevice = { id: selected.id, name };
+      settings.transport = 'native';
+      commit('transport');
+      toast(`Listening to ${name}`, { kind: 'good' });
+    }));
+    const button = inputRow.querySelector('button');
+    button.setAttribute('aria-label', current ? `Connected to ${name}` : `Connect to ${name}`);
+    button.disabled = current;
+    rows.push(inputRow);
+  }
+
+  if (state.busy || app.hub.native.status === 'connecting') {
+    for (const row of rows) row.querySelector('button').disabled = true;
+  }
+  if (state.error) rows.push(note(state.error));
+  else if (!state.busy && state.devices?.length === 0) {
+    rows.push(note('No MIDI inputs found. Pair a Bluetooth keyboard or connect a USB keyboard, then refresh.'));
+  }
+  return rows;
 }
 
 /* What the last search in the installed app found. Kept between redraws of

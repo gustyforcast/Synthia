@@ -1,0 +1,66 @@
+# XcodeGen spec. Generate the Xcode project with:  xcodegen generate
+name: Synthia
+options:
+  bundleIdPrefix: com.timdeacon
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+
+packages:
+  SynthiaCore:
+    path: SynthiaCore
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    DEVELOPMENT_TEAM: ""          # choose your team in Xcode's Signing tab
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Synthia:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: App/Synthia
+      - path: ../samples/piano
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: SynthiaCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.timdeacon.synthia.native
+        PRODUCT_NAME: Synthia
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: App/Info.plist
+      properties:
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSBluetoothAlwaysUsageDescription: "Synthia uses Bluetooth to connect to your MIDI keyboard."
+        CFBundleDisplayName: Synthia
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+schemes:
+  Synthia:
+    build:
+      targets:
+        Synthia: all
+    run:
+      config: Debug
+    archive:
+      config: Release

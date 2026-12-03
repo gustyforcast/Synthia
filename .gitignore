@@ -15,3 +15,9 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+
+# Swift package build output
+native/SynthiaCore/.build/
+native/**/.swiftpm/
+native/*.xcodeproj/
+native/**/xcuserdata/

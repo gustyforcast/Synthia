@@ -150,7 +150,7 @@ engraved-style labels and an amber OLED display. The finish setting is Auto
    - The BPM is a button that opens a tempo stepper with tap-tempo.
    - A live waveform scope.
    - A sound-off indicator when audio is not running.
-3. Pads in a 3 × 4 grid. Bank A shows pads 1–12 and bank B shows pads 13–16.
+3. Pads in a 3 × 4 grid. Bank A shows pads 1–12 and bank B shows pads 5–16.
 4. Four knobs, about 72pt.
 5. Function row, 48pt tall: Arp, Hold, Beat, Keys, Oct − and Oct +. When a
    toggle is on, it turns amber with dark text.
@@ -165,7 +165,11 @@ has a star for favourites, and favourites are listed first.
 
 **Accessibility**:
 - Every touch target is at least 44 × 44pt, and labels are at least 11pt and
-  scale with Dynamic Type.
+  scale with Dynamic Type. The one exception is the black keys of the phone's
+  on-screen keyboard, which keep piano proportions (about 32pt wide). The
+  on-screen keys are optional because the hardware keyboard is the main way
+  to play.
+- On-screen pads play at a fixed velocity. Tap position does not change it.
 - Knobs are adjustable with VoiceOver and announce, for example, "Tone, 72
   percent".
 - Bash buttons announce their note names.

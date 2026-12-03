@@ -21,3 +21,4 @@ native/SynthiaCore/.build/
 native/**/.swiftpm/
 native/*.xcodeproj/
 native/**/xcuserdata/
+native/App/Info.plist

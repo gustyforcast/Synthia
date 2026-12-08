@@ -46,6 +46,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         NSBluetoothAlwaysUsageDescription: "Synthia uses Bluetooth to connect to your MIDI keyboard."
         CFBundleDisplayName: Synthia
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

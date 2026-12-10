@@ -370,6 +370,8 @@ struct SettingsView: View {
                     Text("Bluetooth speakers and headphones add 150 ms or more, which makes playing in time hard. Wired or USB audio is best for playing.")
                 }
                 Section("About") {
+                    Text("Based on Synthia by cwale (github.com/cwale/Synthia), used with permission. Thank you, cwale.")
+                        .font(.footnote)
                     Text("The grand piano is the Steinway B from the Versilian Community Sample Library, released into the public domain (CC0).")
                         .font(.footnote)
                 }

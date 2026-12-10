@@ -4,6 +4,10 @@ A native SwiftUI rewrite of Synthia, with the "Instrument" look. The rewrite is 
 
 This is a test build. It has its own bundle id (`com.timdeacon.synthia.native`), so it installs next to the Capacitor app and doesn't replace it. It is not set up for App Store release.
 
+## Credit
+
+Based on [Synthia](https://github.com/cwale/Synthia) by cwale, used with permission.
+
 ## Layout
 
 - `SynthiaCore/` is a Swift package with the sound engine, the MIDI rules, the arpeggiator and the beat. It has no UI and runs its tests on a Mac or on Linux.

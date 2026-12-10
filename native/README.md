@@ -2,7 +2,7 @@
 
 A native SwiftUI rewrite of Synthia, with the "Instrument" look. The rewrite is written from [SPEC.md](SPEC.md), a plain-English description of what the app does, and not from the JavaScript.
 
-This is a test build. It has its own bundle id (`com.timdeacon.synthia.native`), so it installs next to the Capacitor app and doesn't replace it. It is not set up for App Store release.
+It uses the bundle id `com.timdeacon.synthia`, so it replaces the earlier Capacitor test build on your device and becomes the next version of the same App Store app. Version 1.0, build 2. Raise the build number for every upload.
 
 ## Credit
 
